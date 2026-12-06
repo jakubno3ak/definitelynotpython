@@ -2,8 +2,14 @@
 #define TOKENIZER_H
 
 typedef struct {
-  char **vocab;  // vocab_size strings, '\0'-terminated
-  float *scores; // BPE merge priority: higher = merged earlier
+  const char *str;
+  int id;
+} TokenIndex;
+
+typedef struct {
+  char **vocab;       // vocab_size strings, '\0'-terminated
+  float *scores;      // BPE merge priority: higher = merged earlier
+  TokenIndex *sorted; // vocab sorted by string, for bsearch in tokenizer_lookup
   int vocab_size;
   int max_token_length;
 } Tokenizer;

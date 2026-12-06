@@ -3,6 +3,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+static int by_str(const void *a, const void *b) {
+  return strcmp(((const TokenIndex *)a)->str, ((const TokenIndex *)b)->str);
+}
+
 static void read_or_die(void *dst, size_t size, FILE *f) {
   if (fread(dst, size, 1, f) != 1) {
     fprintf(stderr, "Error: tokenizer file ended too early\n");
@@ -30,6 +34,10 @@ void tokenizer_load(Tokenizer *tok, const char *path, int vocab_size) {
     tok->vocab[i][len] = '\0';
   }
   fclose(f);
+  tok->sorted = malloc(vocab_size * sizeof(TokenIndex));
+  for (int i = 0; i < vocab_size; i++)
+    tok->sorted[i] = (TokenIndex){tok->vocab[i], i};
+  qsort(tok->sorted, vocab_size, sizeof(TokenIndex), by_str);
 }
 
 const char *tokenizer_decode(Tokenizer *tok, int token) {
@@ -41,10 +49,9 @@ const char *tokenizer_decode(Tokenizer *tok, int token) {
 }
 
 int tokenizer_lookup(Tokenizer *tok, const char *str) {
-  for (int i = 0; i < tok->vocab_size; i++)
-    if (strcmp(tok->vocab[i], str) == 0)
-      return i;
-  return -1; // not in vocabulary
+  TokenIndex key = {str, -1};
+  TokenIndex *hit = bsearch(&key, tok->sorted, tok->vocab_size, sizeof(TokenIndex), by_str);
+  return hit ? hit->id : -1; // -1: not in vocabulary
 }
 
 int tokenizer_best_pair(Tokenizer *tok, int *tokens, int n, int *merged) {
@@ -63,9 +70,9 @@ int tokenizer_best_pair(Tokenizer *tok, int *tokens, int n, int *merged) {
   return best;
 }
 
-int tokenizer_encode(Tokenizer *tok, const char *text, int *tokens) {
+static int encode_piece(Tokenizer *tok, const char *text, int len, int *tokens) {
   int n = 0;
-  for (int i = 0; text[i] != '\0'; i++) {
+  for (int i = 0; i < len; i++) {
     char piece[2] = {text[i], '\0'}; // one byte as a 1-char string
     int id = tokenizer_lookup(tok, piece);
     if (id == -1)
@@ -86,11 +93,24 @@ int tokenizer_encode(Tokenizer *tok, const char *text, int *tokens) {
   return n;
 }
 
+int tokenizer_encode(Tokenizer *tok, const char *text, int *tokens) {
+  int n = 0;
+  const char *start = text;
+  while (*start) {
+    const char *end = strchr(start, '\n');
+    int len = end ? (int)(end - start + 1) : (int)strlen(start); // no merge crosses a newline
+    n += encode_piece(tok, start, len, tokens + n);
+    start += len;
+  }
+  return n;
+}
+
 void tokenizer_free(Tokenizer *tok) {
   for (int i = 0; i < tok->vocab_size; i++)
     free(tok->vocab[i]);
   free(tok->vocab);
   free(tok->scores);
+  free(tok->sorted);
 }
 
 void print_token(Tokenizer *tok, int prev, int token) {
