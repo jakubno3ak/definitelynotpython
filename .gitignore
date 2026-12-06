@@ -4,5 +4,6 @@ build/
 *.csv
 notes/
 models/
+data/
 others/
 python/

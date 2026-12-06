@@ -10,6 +10,7 @@
 #   make data / make mnist             download datasets
 #   make model                         download TinyStories 15M + tokenizer
 #   make model SIZE=110M               download TinyStories 42M or 110M (same tokenizer)
+#   make tinystories                   download TinyStories validation text (perplexity)
 #   make clean
 
 CC    ?= gcc
@@ -50,7 +51,7 @@ endif
 MODEL_BIN  := $(MODEL_DIR)/stories$(SIZE).bin
 TOKENIZER  := $(MODEL_DIR)/tokenizer.bin
 
-.PHONY: all run bench test test-all format format-check examples data mnist model clean help
+.PHONY: all run bench test test-all format format-check examples data mnist model tinystories clean help
 .DEFAULT_GOAL := help
 
 help:
@@ -106,6 +107,12 @@ $(PIMA_CSV):
 mnist: mnist_train.csv mnist_test.csv
 mnist_%.csv:
 	wget -q --show-progress https://pjreddie.com/media/files/$@ -O $@
+
+tinystories: data/TinyStories-valid.txt
+
+data/TinyStories-valid.txt:
+	@mkdir -p data
+	wget -q --show-progress https://huggingface.co/datasets/roneneldan/TinyStories/resolve/main/TinyStories-valid.txt -O $@
 
 model: $(MODEL_BIN) $(TOKENIZER)
 
