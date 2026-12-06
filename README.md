@@ -34,7 +34,8 @@ reading B and C row by row (sequential memory, auto-vectorized by the compiler).
 Measured on an i5-9600K (6 cores, DDR4) in one session, median of 5 runs after a warm-up.
 Multi-threaded numbers vary ±10% between runs; single-thread naive is stable to 1%.
 
-**Current.** `make run EX=examples/llm_bench.c ARGS=blas` (env `MODEL`, `RUNS`, `DECODE`):
+**Current.** `make run EX=examples/llm_bench.c ARGS='-b blas -m models/stories110M.bin'`
+(`-r runs`, `-n decode tokens`):
 5-token prompt, 128 decode tokens.
 
 | Model | Backend | TTFT | TPOT | Decode tokens/s | GB/s of weights |
@@ -85,9 +86,10 @@ naive on 15M (the output layer is 60% of its per-token work).
 ```bash
 sudo apt-get install libopenblas-dev
 make model                                                    # TinyStories 15M + tokenizer
-make run EX=examples/generate.c ARGS='blas "The dragon was"'  # continue a prompt, print timings
-TEMP=0.8 TOP_P=0.9 make run EX=examples/generate.c ARGS=blas    # sample instead of argmax
-make model SIZE=110M && MODEL=models/stories110M.bin make run EX=examples/llm_bench.c ARGS=blas
+make run EX=examples/generate.c ARGS='-b blas "The dragon was"'    # continue a prompt, print timings
+make run EX=examples/generate.c ARGS='-b blas -t 0.8 -p 0.9'       # sample instead of argmax (-h: all flags)
+make model SIZE=110M && make run EX=examples/llm_bench.c ARGS='-b blas -m models/stories110M.bin'
+make tinystories && make run EX=examples/perplexity.c ARGS='-b blas -w 255'
 make test                                                     # tests (CI also runs debug+ASan and no-BLAS)
 ```
 

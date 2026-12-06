@@ -1,3 +1,4 @@
+#include "args.h"
 #include "ops.h"
 #include "ops_kernels.h"
 #include "tokenizer.h"
@@ -31,15 +32,12 @@ static double neg_log_prob(Matrix logits, int target) {
   return nll;
 }
 
-// Usage: perplexity [naive|omp|blas] [text file]   Env: MODEL, BYTES (8192), WINDOW (seq_len - 1)
 int main(int argc, char **argv) {
-  if (argc > 1 && strcmp(argv[1], "omp") == 0)
-    ops_set_backend(BACKEND_OMP);
-  if (argc > 1 && strcmp(argv[1], "blas") == 0)
-    ops_set_backend(BACKEND_BLAS);
-  const char *path = argc > 2 ? argv[2] : "data/TinyStories-valid.txt";
-  const char *model = getenv("MODEL") ? getenv("MODEL") : "models/stories15M.bin";
-  int max_bytes = getenv("BYTES") ? atoi(getenv("BYTES")) : 8192;
+  Args args = parse_args(argc, argv, "Bw",
+                         "[-b naive|omp|blas] [-m model.bin] [-B bytes] [-w window] [text_file]");
+  const char *path = args.positional ? args.positional : "data/TinyStories-valid.txt";
+  const char *model = args.model;
+  int max_bytes = args.bytes;
 
   Transformer t;
   load_transformer(&t, model);
@@ -52,8 +50,8 @@ int main(int argc, char **argv) {
   int n = tokenizer_encode(&tok, text, tokens);
 
   // The KV cache holds seq_len positions: score the text in windows of up to seq_len - 1
-  // tokens, each window starts fresh after BOS. WINDOW shortens it to compare models fairly.
-  int window = getenv("WINDOW") ? atoi(getenv("WINDOW")) : t.config.seq_len - 1;
+  // tokens, each window starts fresh after BOS. -w shortens it to compare models fairly.
+  int window = args.window > 0 ? args.window : t.config.seq_len - 1;
   if (window > t.config.seq_len - 1)
     window = t.config.seq_len - 1;
   double nll = 0.0;

@@ -1,3 +1,4 @@
+#include "args.h"
 #include "ops.h"
 #include "ops_kernels.h"
 #include "tokenizer.h"
@@ -159,28 +160,25 @@ static void print_stats(Transformer *t, RunState *state, int n_prompt, int n_dec
           1000 * decode_s / n_decode);
 }
 
-// Usage: generate [naive|omp|blas] [prompt] [attention_dump.bin]
-// Env: MODEL (models/stories15M.bin), TEMP, SEED, SAMPLE_K, TOP_P, TOPK
 int main(int argc, char **argv) {
-  if (argc > 1 && strcmp(argv[1], "omp") == 0)
-    ops_set_backend(BACKEND_OMP);
-  if (argc > 1 && strcmp(argv[1], "blas") == 0)
-    ops_set_backend(BACKEND_BLAS);
+  Args args = parse_args(argc, argv, "tkpsKa",
+                         "[-b naive|omp|blas] [-m model.bin] [-t temperature] [-k top_k] "
+                         "[-p top_p] [-s seed] [-K show_top] [-a attention_dump.bin] [prompt]");
   Transformer t;
-  load_transformer(&t, getenv("MODEL") ? getenv("MODEL") : "models/stories15M.bin");
+  load_transformer(&t, args.model);
   Tokenizer tok;
   tokenizer_load(&tok, "models/tokenizer.bin", t.config.vocab_size);
   RunState state = run_state_create(t.config);
-  if (argc > 3) {
-    state.att_dump = fopen(argv[3], "wb");
+  if (args.att_dump) {
+    state.att_dump = fopen(args.att_dump, "wb");
     if (!state.att_dump) {
-      perror(argv[3]);
+      perror(args.att_dump);
       return 1;
     }
   }
 
   int n_prompt;
-  int *prompt_tokens = encode_prompt(&tok, argc > 2 ? argv[2] : "", &n_prompt);
+  int *prompt_tokens = encode_prompt(&tok, args.positional ? args.positional : "", &n_prompt);
   if (n_prompt > t.config.seq_len) {
     fprintf(stderr, "Prompt too long: %d tokens, max %d\n", n_prompt, t.config.seq_len);
     return 1;
@@ -191,16 +189,11 @@ int main(int argc, char **argv) {
   double start = omp_get_wtime();
   prefill(&t, &state, prompt_tokens, n_prompt);
   double prefill_end = omp_get_wtime();
-  int top_k = getenv("TOPK") ? atoi(getenv("TOPK")) : 0;
-  if (top_k > TOP_MAX)
-    top_k = TOP_MAX;
-  float temperature = getenv("TEMP") ? atof(getenv("TEMP")) : 0.0f;
-  int sample_k = getenv("SAMPLE_K") ? atoi(getenv("SAMPLE_K")) : 0;
-  float top_p = getenv("TOP_P") ? atof(getenv("TOP_P")) : 0.0f;
-  srand(getenv("SEED") ? atoi(getenv("SEED")) : 42);
+  int show_top = args.show_top > TOP_MAX ? TOP_MAX : args.show_top;
+  srand(args.seed);
   int n_decode;
-  int generated = decode(&t, &state, &tok, prompt_tokens[n_prompt - 1], n_prompt, top_k,
-                         temperature, sample_k, top_p, &n_decode);
+  int generated = decode(&t, &state, &tok, prompt_tokens[n_prompt - 1], n_prompt, show_top,
+                         args.temperature, args.sample_k, args.top_p, &n_decode);
   double end = omp_get_wtime();
 
   print_stats(&t, &state, n_prompt, n_decode, generated, prefill_end - start, end - prefill_end);

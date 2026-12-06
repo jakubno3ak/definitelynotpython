@@ -1,3 +1,4 @@
+#include "args.h"
 #include "ops.h"
 #include "tokenizer.h"
 #include "transformer.h"
@@ -42,16 +43,13 @@ static double stddev(double *v, int n) {
   return sqrt(var);
 }
 
-// Usage: llm_bench [naive|omp|blas] [prompt]   Env: MODEL, RUNS (5), DECODE (128)
 int main(int argc, char **argv) {
-  if (argc > 1 && strcmp(argv[1], "omp") == 0)
-    ops_set_backend(BACKEND_OMP);
-  if (argc > 1 && strcmp(argv[1], "blas") == 0)
-    ops_set_backend(BACKEND_BLAS);
-  const char *model = getenv("MODEL") ? getenv("MODEL") : "models/stories15M.bin";
-  int runs = getenv("RUNS") ? atoi(getenv("RUNS")) : 5;
-  int n_decode = getenv("DECODE") ? atoi(getenv("DECODE")) : 128;
-  const char *prompt = argc > 2 ? argv[2] : "The dragon was";
+  Args args = parse_args(
+      argc, argv, "rn", "[-b naive|omp|blas] [-m model.bin] [-r runs] [-n decode_tokens] [prompt]");
+  const char *model = args.model;
+  int runs = args.runs;
+  int n_decode = args.decode;
+  const char *prompt = args.positional ? args.positional : "The dragon was";
 
   Transformer t;
   load_transformer(&t, model);
